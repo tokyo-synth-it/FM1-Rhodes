@@ -147,3 +147,30 @@ def test_pedal_thud_no_click():
         b = pedal(f"c1-{ty}", 127, [(300, 127), (600, 0)], ty=ty, note=57)
         assert clicks(b) == clicks(a) == 0, f"TYPE {ty}: a click with the pedal's thud"
         assert not np.array_equal(a, b)
+
+
+def test_custom_rhodes_noise_defaults():
+    """Factory Rhodes and fresh user starters are silent mechanically; CC 104 remains editable."""
+    pcs = list(range(12)) + [32, 33, 34] + list(range(16, 25))
+    ev = ['100 dump']
+    for i, pc in enumerate(pcs):
+        t = 200 + i * 200
+        ev += [f'{t} midi 0xC0 {pc} 0', f'{t+100} dump']
+    t = 200 + len(pcs) * 200
+    ev += [f'{t} midi 0xB0 104 80', f'{t+100} dump']
+    r = run('custom-noise-defaults', ev, t+200)
+    assert r.state(100)['p.26'] == '0'
+    for i, pc in enumerate(pcs):
+        s = r.state(300 + i * 200)
+        assert int(s['p.0']) < 4, (pc, s['p.0'])
+        assert s['p.26'] == '0', (pc, s['p.26'])
+    assert r.state(t+100)['p.26'] == '80'
+
+
+def test_custom_rhodes_noise_can_be_saved():
+    from test_persistence import flash_file, boot
+    fl = flash_file('custom-noise-save')
+    r = run('custom-noise-save', ['20 midi 0xB0 104 80', '100 btn 9', '200 btn 9'], 3000, flash=fl)
+    assert r.bank_saves
+    b = boot('custom-noise-recall', fl, ['150 midi 0xC0 16 0', '250 dump'], end=400)
+    assert b.state(250)['p.26'] == '80'
