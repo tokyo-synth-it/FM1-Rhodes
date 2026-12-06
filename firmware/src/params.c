@@ -492,17 +492,17 @@ FR_COLD static void mot_rate_apply(void)
 
 /* ---- apply a parameter to the engine (main loop; volatile one-writer handover). The Rhodes volatiles are written
  * exactly as before; the bar engine gets the same knobs through eng_bar_knob() (each engine reads only its own) */
-/* RELEASE's k = 1/S (Q16): S = 2^((v-64)/32) up to the middle (x0.25 at 0, x1 at 64), above it S = 2^(3 (v-64)/63)
- * (x8 at 127): the damper's release T60 (params.json release_t60) became ~2x shorter on 2026-11-08 and RELEASE 127
- * kept 0.9.9's long releases (~2 s in the bass, ~1.5 s at C4). The exponent in 1/32 octaves, x = 96 (v-64)/63, as two
- * DECAY_K words (each <= 63 steps); monotonic, 1-2 steps a knob step. Taken at the note-on (no zipper) */
+/* Custom Rhodes RELEASE: k = 1/S (Q16). Keep the original short half (0..64: x0.25..1 T60),
+ * then extend the long half to x32 at 127 (upstream x8). Compute the reciprocal via the existing
+ * 1/32-octave table and whole-octave shifts; only at parameter changes, no new audio-loop work.
+ * As upstream, coefficients are latched at note-on (no zipper). Bar damping uses its own law. */
 static int32_t rel_k(int32_t v)
 {
-    int32_t x, a;
+    int32_t x;
     if (v <= 64) return (int32_t)DECAY_K[v < 0 ? 0 : v];
-    x = (96 * (v - 64) + 31) / 63;
-    a = x > 63 ? 63 : x;
-    return (int32_t)(((uint64_t)DECAY_K[64 + a] * DECAY_K[64 + x - a]) >> 16);
+    if (v > 127) v = 127;
+    x = (160 * (v - 64) + 31) / 63;
+    return (int32_t)(DECAY_K[64 + (x & 31)] >> (x >> 5));
 }
 
 /* HAMMER's contact-rate scale (Q16): KN_HAM, 2^((v-64)/128), x0.71 .. x1.41, as 0.9.9. (2026-11-09: the wider law of

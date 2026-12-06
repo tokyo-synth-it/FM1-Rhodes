@@ -95,11 +95,11 @@ def test_quick_lift_damps_faster(name):
 
 @pytest.mark.parametrize("name", list(NOTES))
 def test_quick_lift_knocks_louder(name):
-    """the knock (default NOISE minus NOISE 0, the same release): 127 louder than 64, 1 softer"""
+    """the knock (NOISE 48 minus NOISE 0, the same release): 127 louder than 64, 1 softer"""
     n = NOTES[name]
     knock = {}
     for rv in (1, 64, 127):
-        a, b = cached(name, n, rv), cached(name, n, rv, noise=0)
+        a, b = cached(name, n, rv, noise=48), cached(name, n, rv, noise=0)
         d = a.L - b.L
         knock[rv] = 10 * np.log10(np.sum(d ** 2) + 1e-9)
     print(f"{name}: knock re 64: slow {knock[1] - knock[64]:+.2f} dB, quick {knock[127] - knock[64]:+.2f} dB")
@@ -126,3 +126,39 @@ def test_no_click(name, rv):
 def test_bars_ignore_it(engine):
     a, b = take(f"bar{engine}-1", 60, 1, engine=engine), take(f"bar{engine}-127", 60, 127, engine=engine)
     assert np.array_equal(a.L, b.L) and np.array_equal(a.R, b.R)
+
+
+@pytest.mark.parametrize("note", [48, 60, 72])
+def test_custom_extended_release(note):
+    """Longer tails, identical attack, no release clicks and eventual silence (no FX or mechanical noise)."""
+    takes = {}
+    for rel in (64, 80, 102, 127):
+        ev = [RAW, "42 midi 0xB0 104 0", f"44 midi 0xB0 103 {rel}",
+              f"{T_ON} midi 0x90 {note} 100", f"{T_OFF} midi 0x80 {note} 64"]
+        takes[rel] = run(f"custom-release-{note}-{rel}", ev, 15000).L.astype(float)
+    before = takes[64][:ms(T_OFF)-512]
+    level = np.sqrt(np.mean(before[ms(550):ms(650)] ** 2))
+    assert level > 0
+    for x in takes.values():
+        assert np.array_equal(x[:ms(T_OFF)-512], before)
+        assert clicks(x[:ms(1200)]) == 0
+        assert np.max(np.abs(x[ms(14000):])) <= 2
+    tail = [np.sqrt(np.mean(takes[r][ms(1200):ms(1300)] ** 2)) for r in takes]
+    assert tail[0] <= tail[1] < tail[2] < tail[3], tail
+    assert tail[3] > 0.25 * level
+    # 102 is approximately the original maximum; the new maximum is still audible 2 seconds after key-up.
+    assert np.sqrt(np.mean(takes[127][ms(2700):ms(2800)] ** 2)) > 0.035 * level
+    assert np.max(np.abs(takes[102][ms(2700):ms(2800)])) <= 2
+
+
+def test_custom_extended_release_pedal():
+    """The sustain pedal still overrides damping; pedal-up enters the extended release."""
+    common = [RAW, "42 midi 0xB0 104 0", "44 midi 0xB0 103 127", "100 midi 0x90 60 100"]
+    held = run("custom-rel-held", common + ["1700 midi 0x80 60 64"], 15000).L.astype(float)
+    ped = run("custom-rel-pedal", common + ["500 midi 0xB0 64 127", "700 midi 0x80 60 64",
+                                            "1700 midi 0xB0 64 0"], 15000).L.astype(float)
+    assert np.array_equal(held[:ms(1700)-512], ped[:ms(1700)-512])
+    # Pedal-up releases the note; no discontinuity, and the tail eventually stops.
+    assert clicks(ped[:ms(2200)]) == 0
+    assert np.sqrt(np.mean(ped[ms(2200):ms(2300)] ** 2)) > 2
+    assert np.max(np.abs(ped[ms(14000):])) <= 2
