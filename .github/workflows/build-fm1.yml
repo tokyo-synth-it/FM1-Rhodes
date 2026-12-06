@@ -1,0 +1,51 @@
+
+name: Build FM1 Rhodes Firmware
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-fm1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Download source code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Record source revision
+        run: git rev-parse HEAD
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install Pillow numpy scipy
+
+      - name: Download JieLi compiler
+        run: sh tools/get_toolchain.sh .local/jieli
+
+      - name: Download AC79 SDK
+        run: sh tools/get_sdk.sh .local/fw-AC79_AIoT_SDK
+
+      - name: Compile FM1 firmware
+        run: bash build.sh --c1
+
+      - name: Verify firmware output
+        run: |
+          ls -lh build/*.fwsc
+          sha256sum build/*.fwsc
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: FM1-Rhodes-Firmware
+          path: build/*.fwsc
+          if-no-files-found: error
