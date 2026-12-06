@@ -34,16 +34,16 @@ typedef struct {
 
 /* the Rhodes (TYPE 0..3): the tine's voicing, then how notes die away */
 static const ectl_t ENG_RHODES_C[] = {
-    {P_TONE, "TONE", EK_AMT, EU_NONE, 1},    /* FRODHES K2 (TONE + BELL; DRIVE / REVERB have pages) */
+    {P_TONE, "PICKUP", EK_AMT, EU_NONE, 1},  /* FRODHES K2: pickup position (same P_TONE parameter) */
     {P_BARK, "BARK", EK_AMT, EU_NONE},
-    {P_BELL, "BELL", EK_AMT, EU_NONE, 2},    /* FRODHES K3 */
     {P_HAMMER, "HAMMER", EK_AMT, EU_NONE},
+    {P_BELL, "BELL", EK_AMT, EU_NONE, 2},    /* FRODHES K3 unchanged */
     {P_DECAY, "DECAY", EK_AMT, EU_NONE},
     {P_RELEASE, "RELEASE", EK_AMT, EU_NONE},
     {P_NOISE, "NOISE", EK_AMT, EU_NONE},
     {S_TUNE, "TUNE", EK_AMT, EU_C},
 };
-static const char *const ENG_RHODES_HINT[] = {"HOW THE TINE IS STRUCK", "HOW NOTES DIE AWAY"};
+static const char *const ENG_RHODES_HINT[] = {"PICKUP AND HAMMER VOICING", "HOW NOTES DIE AWAY"};
 
 /* the bar engine (VIBES): the same parameters as the Rhodes, what they do on a vibraphone, then its motor */
 static const char *const BAR_STRIKE_NAME[3] = {"CENTRE", "L/3", "EDGE"};       /* STRIKE: where the mallet hits */
